@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "strx"
+version = "0.1.0"
+description = "Unified string/hash extractor for any file — format-aware extraction feeding John the Ripper / hashcat"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { file = "LICENSE" }
+authors = [{ name = "bluemage8" }]
+keywords = [
+    "john-the-ripper", "hashcat", "forensics", "incident-response",
+    "password-audit", "string-extraction", "hash-identification",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: GNU General Public License v2 (GPLv2)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security :: Cryptography",
+    "Topic :: System :: Archiving",
+]
+dependencies = []
+
+[project.optional-dependencies]
+office = ["olefile"]
+
+[project.scripts]
+strx = "strx.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/bluemage8/strx"
+Repository = "https://github.com/bluemage8/strx"
+Issues = "https://github.com/bluemage8/strx/issues"
+
+[tool.setuptools]
+packages = ["strx", "strx.handlers"]
