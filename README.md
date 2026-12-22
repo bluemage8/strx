@@ -52,7 +52,7 @@ Download `strx-vX.Y.Z-win64.exe` from
 [Releases](https://github.com/bluemage8/strx/releases) and run it:
 
 ```powershell
-.\strx-v0.1.0-win64.exe secret.zip
+.\strx-v0.1.1-win64.exe secret.zip
 ```
 
 **Option 2: pip (any platform, Python 3.8+)**

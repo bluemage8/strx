@@ -10,5 +10,5 @@ strx — 统一文件提串工具（unified file string/hash extractor）。
 对外主入口见 cli.main()。
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __all__ = ["__version__"]

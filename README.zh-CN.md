@@ -48,7 +48,7 @@
 直接运行：
 
 ```powershell
-.\strx-v0.1.0-win64.exe secret.zip
+.\strx-v0.1.1-win64.exe secret.zip
 ```
 
 **方式二：pip 安装（任意平台，Python 3.8+）**
