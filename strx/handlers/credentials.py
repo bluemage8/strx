@@ -267,12 +267,17 @@ class AnsibleHandler(Handler):
             raw = bytes.fromhex(body)
             parts = raw.split(b"\n")
             if len(parts) >= 3:
-                salt, checksum, ct = parts[0], parts[1], parts[2]
-                res.fields.update({"salt": salt.hex(), "checksum": checksum.hex(),
-                                   "ct_len": len(ct)})
+                salt_b, checksum_b, ct_b = parts[0], parts[1], parts[2]
+                # vault 体 hex 解码后，salt/checksum/ct 均为 ASCII hex 串；
+                # 与 ansible2john.py 的 .decode("ascii") 对齐（切勿再 .hex() 二次编码）
+                salt = salt_b.decode("ascii")
+                checksum = checksum_b.decode("ascii")
+                ct = ct_b.decode("ascii")
+                res.fields.update({"salt": salt, "checksum": checksum,
+                                   "ct_len": len(ct_b) // 2})
                 dbname = os.path.basename(path)
                 res.john_lines.append(
-                    f"{dbname}:$ansible$0*0*{salt.hex()}*{ct.hex()}*{checksum.hex()}")
+                    f"{dbname}:$ansible$0*0*{salt}*{ct}*{checksum}")
                 res.notes.append("Ansible Vault：已生成 $ansible$ 行（固定 10000 轮 PBKDF2-SHA256）。")
         except Exception as e:
             res.notes.append(f"Ansible 解析失败: {e}")
@@ -327,7 +332,46 @@ class BitwardenHandler(Handler):
             except Exception as e:
                 res.notes.append(f"Bitwarden base64 解析失败: {e}")
         else:
-            res.notes.append("未找到 Bitwarden encKey 字段。")
+            # 新版「密码保护导出」(passwordProtected)：顶层 encrypted:true，
+            # data="2.<iv_b64>|<blob_b64>"，salt/kdfType/kdfIterations 为 KDF 参数。
+            # blob 是整库密文，远超 john $bitwarden$ 的 BLOBLEN(80)，无法产出兼容行；
+            # 这里仅提取 KDF 参数与 iv 作为字段，并给出说明。
+            import json as _json
+            mod = None
+            try:
+                mod = _json.loads(text)
+            except Exception:
+                mod = None
+            if isinstance(mod, dict) and mod.get("encrypted") and isinstance(mod.get("data"), str):
+                data_str = mod["data"]
+                salt = str(mod.get("salt", ""))
+                kdf_type = mod.get("kdfType")
+                iters = mod.get("kdfIterations")
+                iv_hex, blob_len = None, None
+                if "|" in data_str:
+                    iv_part, blob_part = data_str.split("|", 1)
+                    iv_b64 = iv_part[2:] if len(iv_part) > 2 and iv_part[1] == "." else iv_part
+                    try:
+                        iv_hex = base64.b64decode(iv_b64 + "=" * ((-len(iv_b64)) % 4)).hex()
+                        blob_len = len(base64.b64decode(
+                            blob_part + "=" * ((-len(blob_part)) % 4)))
+                    except Exception:
+                        pass
+                res.fields.update({
+                    "export": "modern password-protected",
+                    "salt": salt, "kdfType": kdf_type, "kdfIterations": iters,
+                    "kdfMemory": mod.get("kdfMemory"),
+                    "kdfParallelism": mod.get("kdfParallelism"),
+                    "iv": iv_hex, "blob_len": blob_len,
+                })
+                kdf_name = {0: "PBKDF2-HMAC-SHA256", 1: "Argon2id",
+                            2: "AES-KDF"}.get(kdf_type, str(kdf_type))
+                res.notes.append(
+                    f"Bitwarden 新版密码保护导出：KDF={kdf_name}，迭代={iters}，"
+                    f"salt={salt[:12]}…，iv={iv_hex}，blob={blob_len}B。"
+                    "blob 为整库密文、超出 john $bitwarden$ 格式容量，未产出兼容行。")
+            else:
+                res.notes.append("未找到 Bitwarden encKey 字段。")
         return res
 
 

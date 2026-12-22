@@ -241,6 +241,27 @@ def _looks_like_unix_passwd(path: str, head: bytes) -> bool:
     return False
 
 
+def _looks_like_ansible(path: str, head: bytes) -> bool:
+    """Ansible Vault：头部含 $ANSIBLE_VAULT 标记（独立 vault 文件或内嵌于 YAML）。"""
+    return b"$ANSIBLE_VAULT" in head
+
+
+def _looks_like_bitwarden(path: str, head: bytes) -> bool:
+    """Bitwarden：加密导出含 encKeyValidation / encrypted:true+kdfType；
+    旧版扩展/Android 格式含 encKey + userEmail/email。明文导出(folders/items)不匹配。"""
+    try:
+        s = head[:65536].decode("utf-8", "ignore")
+    except Exception:
+        return False
+    if "encKeyValidation_DO_NOT_EDIT" in s:
+        return True
+    if re.search(r'"encrypted"\s*:\s*true', s) and '"kdfType"' in s:
+        return True
+    if '"encKey"' in s and re.search(r'"(userEmail|email)"\s*:', s):
+        return True
+    return False
+
+
 # --- 主检测函数 -------------------------------------------------------------
 
 def detect(path: str, deep: bool = True) -> List[Detection]:
@@ -319,6 +340,12 @@ def detect(path: str, deep: bool = True) -> List[Detection]:
         if _looks_like_sql_dump(path, head):
             results.append(Detection(format="sql_dump", category="database", confidence=0.85,
                                      evidence="content=SQL dump", ext=ext))
+        if _looks_like_ansible(path, head):
+            results.append(Detection(format="ansible", category="credential", confidence=0.95,
+                                     evidence="content=$ANSIBLE_VAULT", ext=ext))
+        if _looks_like_bitwarden(path, head):
+            results.append(Detection(format="bitwarden", category="credential", confidence=0.85,
+                                     evidence="content=bitwarden export", ext=ext))
 
     # 4) 扩展名兜底（无魔数命中时）
     if not results:

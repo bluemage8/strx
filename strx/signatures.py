@@ -110,7 +110,8 @@ SIGNATURES: List[Signature] = [
     _s("html", "document", b"<!DOCTYPE html", notes="HTML5"),
     _s("html", "document", b"<html", notes="HTML"),
     _s("onenote", "document", b"\xe4\x52\x5c\x7b\x8c\xd8", exts=["one"], notes="MS OneNote 2013+ (MS-ONESTORE)"),
-    _s("accdb", "document", b"Standard ACE DB", exts=["accdb", "mdb"], notes="MS Access"),
+    _s("accdb", "document", b"Standard ACE DB", offset=4, exts=["accdb", "mdb"],
+       notes="MS Access (ACE; 签名位于 offset 4，前置 00 01 00 00)"),
     _s("postscript", "document", b"%!PS", exts=["ps", "eps"], notes="PostScript/EPS"),
 
     # ===== 数据库 =====

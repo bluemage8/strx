@@ -18,6 +18,7 @@ from typing import List
 
 from .base import Handler, HandlerResult, register
 from ..generic import Candidate
+from .. import johnfmt
 
 # 常见 hash 前缀（用于判断某字段是不是 hash）
 _HASHY = re.compile(
@@ -105,6 +106,7 @@ class SqlDumpHandler(Handler):
     def extract(self, path, head, data=None) -> HandlerResult:
         res = HandlerResult(handler=self.name, format="sql_dump")
         lines = _read_text(path)
+        text = "\n".join(lines)
         # 关注包含 password/pass/pwd/token/secret 字样的行
         cred_pat = re.compile(
             r"(?i)(password|passwd|pwd|pass_word|token|secret|api_key|apikey|"
@@ -122,7 +124,25 @@ class SqlDumpHandler(Handler):
                         res.john_lines.append(val)
             # 也提取 INSERT ... VALUES (...) 里的字符串
             self.cand(res, ln.strip()[:200], "field", "sql_line")
-        res.notes.append("SQL dump：提取疑似凭据字段的值")
+        # INSERT ... VALUES 行里的 hash（bcrypt/crypt 等）通常不含 password 关键字，
+        # 且整行会被通用提取器并成一个候选；这里专门从引号值里识别可识别 hash。
+        quoted = re.compile(r"'((?:[^'\\]|\\.)*)'|\"((?:[^\"\\]|\\.)*)\"")
+        seen_hash = set()
+        n_hash = 0
+        for m in quoted.finditer(text):
+            val = m.group(1) if m.group(1) is not None else m.group(2)
+            if not val or len(val) < 8 or val.isdigit() or val in seen_hash:
+                continue
+            # 廉价预筛：仅 $/{ 开头或长 hex 才进入多正则识别
+            if not (val[:1] in ("$", "{") or re.fullmatch(r"[0-9a-fA-F]{16,}", val)):
+                continue
+            seen_hash.add(val)
+            if johnfmt.identify_hash(val):
+                self.cand(res, val, "field", "sql_hash")
+                if val not in res.john_lines:
+                    res.john_lines.append(val)
+                    n_hash += 1
+        res.notes.append(f"SQL dump：提取疑似凭据字段的值（另识别出 {n_hash} 条可识别 hash）")
         return res
 
 
