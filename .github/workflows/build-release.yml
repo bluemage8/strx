@@ -1,0 +1,49 @@
+name: build-release
+
+# Build a dependency-free standalone Windows exe of strx and publish it as a
+# GitHub Release whenever a version tag (v*) is pushed.
+#
+# Usage:  git tag v0.1.2 && git push origin v0.1.2
+# Output: Release "strx v0.1.2" with asset  strx-v0.1.2-win64.exe
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write   # create the release + upload the asset
+
+jobs:
+  windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build standalone exe
+        run: powershell -ExecutionPolicy Bypass -File packaging/build-win.ps1
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          dist/strx.exe --version
+          dist/strx.exe --list-formats
+
+      - name: Create release and upload asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          $asset = "dist/strx-$env:TAG_NAME-win64.exe"
+          Copy-Item dist/strx.exe $asset
+          gh release create $env:TAG_NAME $asset --title "strx $env:TAG_NAME" --generate-notes
